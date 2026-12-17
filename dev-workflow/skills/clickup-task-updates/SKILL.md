@@ -1,6 +1,6 @@
 ---
 name: clickup-task-updates
-description: Use when writing to a ClickUp (or any issue-tracker) task during development — creating the task, recording new requirements that come up mid-work, or reporting what was implemented. Covers when to write (after the commit, not on every interaction) and where to write it (requirements in the description, implementation in comments).
+description: Use when writing to a ClickUp (or any issue-tracker) task during development — creating the task, recording new requirements that come up mid-work, or reporting what was implemented, and logging the time spent on it. Covers when to write (after the commit, not on every interaction), where to write it (requirements in the description, implementation in comments), and asking the user how much time to track.
 ---
 
 # Tracker task updates: when, and where
@@ -38,6 +38,7 @@ Keep descriptions goal and business focused. They should be concise and describe
 3. **After committing** — one tracker write:
    - append/refresh the description if scope grew or changed;
    - post a comment describing what was implemented, with the commits;
+   - ask the user how much time to track and log it (see [Time tracking](#time-tracking));
    - move the status if the phase is finished.
 4. **Repeat per commit / per phase**, not per exchange.
 
@@ -49,6 +50,25 @@ Keep descriptions goal and business focused. They should be concise and describe
   rewrites SHAs, so SHAs quoted earlier in the conversation may be stale).
 - What behaviour changed, in the same business-facing language the commit messages use.
 - Don't say the commit was delivered (Livrat). THe reader might think it was delivered to production, which is not the case.
+
+## Time tracking
+
+**Default: on.** At every post-commit tracker write, ask the user how much time to track on the task, then log that as a time entry. Never guess or log a duration on your own, and never derive one from the conversation's length.
+
+- Ask once per tracker write, for that write's work only. If the user answers "none", "skip" or 0, log
+  nothing.
+- Accept the user's wording (`1h30`, `90m`, `1.5h`) and convert it; if the answer is ambiguous, ask
+  again rather than rounding.
+- Log against the task the comment goes to, dated today unless the user says otherwise.
+
+**Turning it off.** Skip the question entirely when the user has turned time tracking off:
+
+- for this session — the user said so in the conversation (e.g. "don't track time", "no time
+  tracking"); it stays off until they turn it back on;
+- globally or per project — the user's or project's instructions (`~/.claude/CLAUDE.md`, a project
+  `CLAUDE.md` / `AGENTS.md`) say ClickUp time tracking is off.
+
+A session instruction overrides the user/project instructions in either direction.
 
 ## ClickUp MCP gotchas
 
