@@ -6,9 +6,9 @@ description: "The phase → chunk → review workflow for planning and implement
 # Spec-driven development
 
 The workflow for designing and implementing functional specs: a feature is designed into a
-spec, each phase of the spec is split into chunks, each chunk is implemented and reviewed, and
-the phase is reviewed as a whole before a human sees it. The human reviews at the checkpoints
-chosen once the spec is split into phases.
+spec and the spec is reviewed, each phase of the spec is split into chunks, each chunk is
+implemented and reviewed, and the phase is reviewed as a whole before a human sees it. The
+human reviews at the checkpoints chosen once the spec is split into phases.
 
 ## ⚠️ Precedence over the `superpowers` plugin
 
@@ -17,7 +17,9 @@ When `superpowers` is loaded, the rules below win. Where they are silent, follow
 
 | Topic | superpowers says | **This workflow says (wins)** |
 |---|---|---|
-| Review granularity | `subagent-driven-development`: launch a reviewer subagent per **task** | Review **per chunk**, never per task. There are exactly **two** review layers — see Self review rules. |
+| Who reviews | `requesting-code-review` and others: dispatch a reviewer subagent from a prompt template | Every self review is a **`/code-review`** run — see Self review rules. No superpowers reviewer subagent is launched at any point. |
+| Review granularity | `subagent-driven-development`: a reviewer per **task**, then a final whole-branch review | Review the **spec**, each **chunk** and each **phase**, never a task. The skill's final whole-branch review doesn't run either; STEP 3 takes its place. |
+| Spec check | `brainstorming`: a "builder check" subagent reads the written design | The spec's `/code-review` replaces it — see Designing the spec. |
 | Committing during work | Several skills commit as they go (`brainstorming` commits the design doc; `executing-plans` and `finishing-a-development-branch` commit progress) | **Never commit** except where this workflow explicitly allows it, and never without the user's instruction — see Commit rules. |
 | Design docs | `brainstorming`: write to `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit it | Specs live where **the project's `CLAUDE.md`** says (see Spec and plan file locations) and are **not** committed on the skill's own initiative. |
 | Finishing a branch | `finishing-a-development-branch` decides how to integrate | The phase ends at **STEP 5**; integration is the user's call. |
@@ -31,8 +33,9 @@ When `superpowers` is loaded, the rules below win. Where they are silent, follow
 
 Skills this workflow invokes, with the overrides above: `/superpowers:brainstorming` (Designing
 the spec), `/superpowers:writing-plans` (STEP 1, only for chunks that need a plan) and
-`/superpowers:subagent-driven-development` (STEP 2a for planned chunks, minus its per-task
-review).
+`/superpowers:subagent-driven-development` (STEP 2a for planned chunks, minus its per-task and
+final reviews). All self reviews use Claude Code's built-in `/code-review`, and the security
+review uses its built-in `/security-review`.
 
 ## Spec and plan file locations
 
@@ -90,8 +93,8 @@ Markdown link the reader can click, never bare text. `see §4.4` alone is not ac
   heading is fine.
 - **When a section is renumbered, update its anchor and every link to it** — in this spec, in
   other specs and in the plans (`grep -rn '#s4-4'`).
-- **Check before the written-spec review:** every link's file exists and contains its
-  `id="…"`. A link that resolves nowhere is a review finding.
+- **Check in the spec's self review:** every link's file exists and contains its `id="…"`. A link
+  that resolves nowhere is a review finding.
 
 Code comments are the exception: they stay plain text, as Spec-grounded features shows.
 
@@ -114,8 +117,18 @@ depends on an answer still pending waits for a later round.
 Besides the question rounds, the architectural path has exactly two approval gates:
 
 1. approval of each design section during the dialogue;
-2. review of the written spec — with its cross-references already links (see Cross-references
-   are links).
+2. review of the written spec — after its self review, with its cross-references already links
+   (see Cross-references are links).
+
+**Self review the written spec before showing it to the human.** Run the spec `/code-review` from
+Self review rules and triage its findings:
+
+- A finding with one sensible answer: fix it in the spec.
+- A finding whose answer changes what gets built: ask the human, in a question round.
+- If the fixes changed any requirement, review the changed sections once more. Don't loop
+  further: list whatever is still open when you present the spec.
+
+Present the spec with a short summary of what the review changed.
 
 Once the spec is approved, split it into phases (unless the spec already defines them), ask
 the review cadence (see Human review cadence) and start the first phase at STEP 0. The human
@@ -173,7 +186,8 @@ STEP 0 — PHASE OVERVIEW (once per phase)
   - the chunks, each with its deliverable and the spec sections it implements;
   - the dependency DAG and the batches it allows;
   - the interfaces between chunks: schemas, endpoints, types, shared files;
-  - the constraints every chunk shares: project rules, per-agent database names.
+  - the constraints every chunk shares: project rules, per-agent database names;
+  - whether the phase gets a security review (see Security review).
   Every chunk agent receives the spec and this overview.
 
 <for-each-chunk>
@@ -208,24 +222,31 @@ STEP 2 — IMPLEMENTATION LOOP
       into every implementer's prompt.
       Every implementer's prompt names the test files that cover its work: implementers run
       those, never the full suites (`dev-workflow:automated-tests`).
-  2b. Self review the chunk with a reviewer subagent other than its implementer.
-  2c. If review found issues: fix them, then return to STEP 2a
-      If review is clean: proceed to next chunk
+  2b. Self review the chunk with /code-review (see Self review rules).
+  2c. If the review has valid findings: fix them, then return to STEP 2b, reviewing only the
+      fixes and what they affect.
+      If it has none: proceed to next chunk
 
   Do not commit during this step. Instruct the subagent to accumulate all changes in the
   working tree.
 </for-each-chunk>
 
-STEP 3 — SUBAGENT REVIEW LOOP
-  3.a Use a subagent (model: opus) to perform a review of the whole phase implementation. If all good, run the
-      tests covering the phase's changes: every test file its chunks named, in one targeted run
-      (`dev-workflow:automated-tests`). The full suites never run here, not even in the last phase. Then
-      commit the phase and proceed to STEP 4 if this phase closes a review checkpoint, or to the next
-      phase's STEP 0 if it does not (see Human review cadence); otherwise go to 3.b
-  3.b If review found issues, fix them with subagents. Choose suitable models for each fix:
+STEP 3 — PHASE REVIEW LOOP
+  3.a Review the whole phase implementation with /code-review (see Self review rules). If it has
+      valid findings, go to 3.b. If it has none:
+      - run the tests covering the phase's changes: every test file its chunks named, in one
+        targeted run (`dev-workflow:automated-tests`). The full suites never run here, not even
+        in the last phase;
+      - commit the phase;
+      - run the security review if this phase gets one (3.c);
+      - proceed to STEP 4 if this phase closes a review checkpoint, or to the next phase's
+        STEP 0 if it does not (see Human review cadence).
+  3.b Fix the valid findings with subagents. Choose suitable models for each fix:
       simple fixes -> fast / cheap model, complex fix -> capable / more expensive models.
       After fixes, proceed to 3.a, re-review. Don't ask for a re-review of what was already
       reviewed and not impacted by the fixes.
+  3.c Security review, after the phase's commit: for the last phase always, for an earlier phase
+      only if it centres on login, permissions or payments (see Security review).
 
 STEP 4 — HUMAN REVIEW (at a checkpoint: human evaluates every phase since the previous one)
   - DO NOT commit per fix during the human review. Fixes made in response to the human's
@@ -247,14 +268,68 @@ STEP 5 — UPDATE SPEC TRACKER
 
 ## Self review rules
 
-There are ONLY 2 layers of self review: the chunk-level self review (STEP 2b) and the
-phase-level self review (STEP 3). Use reviewer subagents for both.
+There are ONLY 3 layers of self review: the written spec (Designing the spec), each chunk
+(STEP 2b) and each phase (STEP 3). **Contrary to `/superpowers:subagent-driven-development`, do
+NOT review each task in the chunk.**
 
-**Contrary to `/superpowers:subagent-driven-development`, do NOT review each task in the
-chunk.** One reviewer per chunk, after its tasks land.
+Each one is a `/code-review` run. The orchestrator invokes it through the `Skill` tool, with the
+arguments below. The review runs in a fresh context: it knows only what its arguments say, and
+without a target it reviews every unpushed commit on the branch. So the arguments always hold
+the effort level, the target, and the criteria:
 
-Both review layers check the code against the Design principles below — include that section
-in every reviewer's prompt, and treat a violation as a review finding like any other.
+| Layer | Level | Target | Criteria |
+|---|---|---|---|
+| Spec | `high` | the spec's file or folder | "This is a functional spec, not code. Check it for contradictions, ambiguity, gaps, untestable requirements, security and permission holes, broken cross-reference links, and conflicts with the existing code it describes." |
+| Chunk | `medium` | the chunk's files, listed one by one, "uncommitted changes only, including untracked files" | the spec path and the sections the chunk implements, the phase overview (and chunk plan) path, and the Design principles section, pasted |
+| Phase | `high` | "all uncommitted changes, including untracked files", except the spec, the plans and any change that isn't this phase's, named one by one | the spec path and the phase's sections, the phase overview path, the interfaces between its chunks, and the Design principles section, pasted |
+
+For example, for a chunk:
+
+```
+/code-review medium back/services/invoice.py back/api/invoice.py back/tests/test_invoice.py —
+uncommitted changes only, including untracked files. Besides bugs, report every departure from
+§4.2–§4.5 of docs/spec/26-05-04-invoices/invoices.md, from
+docs/spec/26-05-04-invoices/plans/phase-1-overview.md and from
+docs/spec/26-05-04-invoices/plans/phase-1-chunk-2-totals.md, and every violation of these principles:
+<Design principles section>
+```
+
+- **Always pass the level.** Without one, the review reuses whatever level the user last typed.
+  Use `max` or `ultra` only when the user asks for it.
+- **"Untracked" must be said.** The review reads `git diff`, which leaves out new files that
+  were never added. If a phase already has commits of its own (STEP 3 review fixes), add their
+  range to the phase's target.
+- **A chunk built in a worktree** is targeted by the absolute paths of its files there.
+- **A re-review** keeps the level and the criteria. Its target is the files the fixes touched,
+  followed by "review only these fixes and what they affect:" and one line per fix. The fresh
+  context can't tell a fix from the rest of the uncommitted diff otherwise.
+- **Triage before fixing.** The findings are candidates, not verdicts: check each against the
+  code and the spec, and drop the wrong ones. A review counts as clean when no valid finding
+  is left, not when its list is empty.
+- **Don't pass `--fix`.** Fixes go through STEP 2c and 3.b.
+
+## Security review
+
+`/security-review` runs at STEP 3.c, on top of the self reviews: once over the whole
+implementation, after the last phase's commit and before the final STEP 4, and also after the
+commit of any earlier phase that centres on login, permissions or payments. The orchestrator
+invokes it through the `Skill` tool, without arguments.
+
+It reviews `git diff origin/HEAD...`: every **committed** change that the remote's default branch
+doesn't have. So, before each run:
+
+- **`git rev-parse --verify origin/HEAD` must succeed**, or the command fails. If it doesn't, run
+  `git remote set-head origin <default-branch>`, which is local. Don't use `-a`: it contacts the
+  remote.
+- **`git diff --stat origin/HEAD...` must list the implementation's files.** Work already pushed to
+  the default branch is missing from it, so run the review before any such push. If files are
+  missing, or there is no remote, tell the human what the review could not cover; never report
+  it as clean.
+
+Triage the findings like any other review's. Fix the valid ones with subagents, run the tests
+covering the fixes, and commit them under the STEP 3 exception, because an uncommitted fix is
+invisible to the next run. Then run it once more. Report the outcome at the next STEP 4, with
+anything still open.
 
 ## Commit rules
 
@@ -329,7 +404,7 @@ uv run alembic upgrade head
 
 ## Design principles
 
-Implementers follow these; both review layers check them (see Self review rules).
+Implementers follow these; the chunk and phase reviews check them (see Self review rules).
 
 Follow DRY and SOLID in general. The two subsections below are how they apply in practice, and
 they settle any conflict:

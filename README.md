@@ -14,7 +14,7 @@ plugin's descriptions cost in *every* session; "on invoke" is paid only when a s
 
 | plugin | skill | fires | always-on | on invoke |
 |---|---|---|---|---|
-| **`dev-workflow`** | `spec-driven-development` | automatically | ~120 | ~3.3k |
+| **`dev-workflow`** | `spec-driven-development` | automatically | ~120 | ~9.7k |
 | | `automated-tests` | automatically | ~85 | ~3.8k |
 | | `git-commit-message` | automatically | ~20 | ~1.7k |
 | | `clickup-task-updates` | automatically | ~130 | ~1.8k |
@@ -84,7 +84,7 @@ so pick the ones a given project actually needs.
 
 | skill | |
 |---|---|
-| `spec-driven-development` | The phase → chunk → review workflow: where specs and plans live, how code cites them, when to commit. **Overrides the `superpowers` plugin** on review granularity, committing, and spec locations. |
+| `spec-driven-development` | The phase → chunk → review workflow: where specs and plans live, how code cites them, when to commit. Specs, chunks and phases are each self-reviewed with `/code-review`, and the whole implementation gets a `/security-review` before the final human review. **Overrides the `superpowers` plugin** on how and when to review, committing, and spec locations. |
 | `automated-tests` | Writing and running the backend pytest, Vitest and Playwright suites of a FastAPI + Nuxt project: test databases and isolation, speed budgets, and **targeted runs while iterating, the full suites once before a commit**. |
 | `git-commit-message` | Commit messages written for business stakeholders, not developers. Asks for the tracker link. |
 | `clickup-task-updates` | When to write to a tracker task, what belongs in the description vs a comment, and asking how much time to track (on by default; can be turned off per session or in instructions). |
